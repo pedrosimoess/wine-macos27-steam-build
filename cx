@@ -9,6 +9,7 @@
 #   ./cx dx9   on|off     DirectX 9 through DXVK too (Wine's own D3D9 works without it)
 #   ./cx retina on|off    high resolution mode (sharp Steam UI on Retina screens), experimental
 #   ./cx avx   on|off     advertise AVX/AVX2 to games (for games that require it)
+#   ./cx cmdctrl on|off   Cmd works as Ctrl in Windows programs (changes Cmd+Q and other Cmd shortcuts too)
 #   ./cx update-steam     update steam-on-m1-wine (git pull) and keep the dxvk/dx9 patch
 #
 # Everything that changes the prefix needs Steam closed. Every "off" undoes its "on".
@@ -132,6 +133,7 @@ status() {
     say "dx9:     $(s dx9)   (DirectX 9 through DXVK)"
     say "retina:  $(s retina)   (experimental)"
     say "avx:     $(s avx)"
+    say "cmdctrl: $(s cmdctrl)   (Cmd works as Ctrl)"
 }
 
 cmd="${1:-status}"; arg="${2:-}"
@@ -152,6 +154,14 @@ case "$cmd" in
         esac
         settle; flag retina "$arg" ;;
     avx)    flag avx "$arg" ;;
+    cmdctrl)
+        # Wine's Mac driver sends Cmd as Alt by default; this makes both Cmd keys Ctrl.
+        case "$arg" in on) val=y;; off) val=n;; *) die "use: ./cx cmdctrl on|off";; esac
+        need_closed
+        for k in LeftCommandIsCtrl RightCommandIsCtrl; do
+            reg add 'HKCU\Software\Wine\Mac Driver' /v "$k" /d "$val" /f || die "could not write $k to the registry"
+        done
+        settle; flag cmdctrl "$arg" ;;
     update-steam)    update_steam ;;
     ensure-launcher) patch_launcher ;;  # internal: called by steam-cx.sh before each launch
     -h|--help|help) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0" ;;

@@ -90,9 +90,12 @@ bash build-gstreamer.sh
 | `./cx dx9 on\|off` | DirectX 9 through DXVK |
 | `./cx avx on\|off` | Advertise AVX/AVX2 to games. Rosetta runs these instructions but hides them unless `ROSETTA_ADVERTISE_AVX=1` is set; CrossOver turns this on per game |
 | `./cx retina on\|off` | High resolution mode (sharp UI on Retina screens). Experimental |
+| `./cx cmdctrl on\|off` | Cmd works as Ctrl in Windows programs. Also changes other Cmd shortcuts, see below |
 | `./cx update-steam` | Update steam-on-m1-wine (see below) |
 
 Every `off` undoes its `on`, and every change that touches the prefix asks you to quit Steam first.
+
+**About `cmdctrl`.** Wine sends Cmd to Windows programs as Alt. CrossOver's Wine already turns Cmd+C, Cmd+X, Cmd+V, Cmd+A and Cmd+Z into their Ctrl versions through its Edit menu; `cmdctrl on` does the same for every Cmd shortcut (Cmd+F, Cmd+W...), in every program in the prefix. That also changes shortcuts you may rely on: Cmd+Q reaches the program as Ctrl+Q instead of Alt+Q, and with both Cmd keys as Ctrl no key sends Alt anymore (Alt+Enter for full screen, Alt+F4). Shortcuts in Wine's own Mac menu (Cmd+M, Cmd+H, Option-Cmd-Q to quit) keep working. Set it with `cx`, not with steam-on-m1-wine's `MAC_CMD_AS_CTRL`: `steam-cx.sh` ignores that variable.
 
 ### Updating steam-on-m1-wine
 

@@ -36,6 +36,9 @@ fi
 if [[ -f "$STATE/dxvk" || -f "$STATE/dx9" ]]; then
     export STEAM_WINEDLLOVERRIDES="bcrypt=b;ncrypt=b;gameoverlayrenderer,gameoverlayrenderer64=d"
 fi
+# cmdctrl: stored in the prefix by ./cx cmdctrl. steam-on-m1-wine (v0.8+) has its
+# own switch for the same registry keys, MAC_CMD_AS_CTRL; keep it from overriding cx.
+unset MAC_CMD_AS_CTRL
 # retina: a virtual desktop at 2x, matching the Retina pixel size.
 if [[ -f "$STATE/retina" && -z "${WINE_VIRTUAL_DESKTOP+x}" ]]; then
     b="$(osascript -e 'tell application "Finder" to get bounds of window of desktop' 2>/dev/null || true)"
