@@ -58,6 +58,8 @@ cp -cR ~/.wine-steam ~/.wine-steam-cx
 WINEPREFIX=~/.wine-steam-cx bash steam-cx.sh
 ```
 
+Se a Steam já estiver aberta, o `steam-cx.sh` só a traz para a frente: abrir de novo mataria a Steam e o jogo que estiver rodando. Para ter um ícone no Dock, rode `bash make-steam-app.sh`. Ele cria `~/Applications/Steam CX.app`, que roda o `steam-cx.sh` desta pasta (rode de novo se mudar a pasta de lugar).
+
 ### DirectX 10/11 (opcional)
 
 De fábrica, o Wine CX só oferece Direct3D 11 no nível 9_3, e a maioria dos jogos DirectX 11 nem abre. O CrossOver resolve isso com o DXVK e o MoltenVK modificado da CodeWeavers, que vêm no mesmo pacote de código. O `build-graphics.sh` compila os dois; ele precisa do Xcode completo com a licença aceita e leva uns 15 minutos:
@@ -85,7 +87,8 @@ bash build-gstreamer.sh
 | Comando | O que faz |
 | --- | --- |
 | `./cx` | Mostra o que está ligado |
-| `./cx steam` / `./cx stop` | Abre a Steam / fecha a Steam e tudo do Wine |
+| `./cx steam` | Abre a Steam, ou a traz para a frente se já estiver aberta |
+| `./cx stop` | Fecha a Steam e tudo do Wine, e confere o wrapper do `steamwebhelper` |
 | `./cx dxvk on\|off` | DirectX 10/11 pelo DXVK |
 | `./cx dx9 on\|off` | DirectX 9 pelo DXVK |
 | `./cx avx on\|off` | Anuncia AVX/AVX2 aos jogos. O Rosetta executa essas instruções, mas só as anuncia com `ROSETTA_ADVERTISE_AVX=1`; o CrossOver liga isso por jogo |
@@ -105,11 +108,21 @@ Com o dxvk ou o dx9 ligado, o `launch-steam.sh` fica alterado, e um `git pull` c
 ./cx update-steam
 ```
 
-Ele devolve o `launch-steam.sh` original, roda `git pull --ff-only` em `$STEAM_ON_M1_WINE` e altera o arquivo de novo se o dxvk ou o dx9 estiver ligado. Se você já atualizou de outro jeito, o `steam-cx.sh` refaz a alteração na próxima vez que abrir a Steam.
+Ele tira a linha do `cx` do `launch-steam.sh`, roda `git pull --ff-only` em `$STEAM_ON_M1_WINE` e altera o arquivo de novo se o dxvk ou o dx9 estiver ligado. Se o `launch-steam.sh` tiver outras mudanças locais, ele as mostra e para sem atualizar nada, para que nunca se percam: faça commit ou stash delas no clone do steam-on-m1-wine e rode de novo. Se você já atualizou de outro jeito, o `steam-cx.sh` refaz a alteração na próxima vez que abrir a Steam.
 
 ### Configuração
 
 Os scripts leem variáveis de ambiente. `bash build.sh --help` lista todas.
+
+Se o seu clone do steam-on-m1-wine ou o prefixo não estiverem no lugar padrão, escreva os caminhos uma vez em `~/Games/wine-cx/config` (ou seja, `$WINE_CX_DIR/config`) em vez de definir variáveis toda vez. O `cx`, o `steam-cx.sh`, o `check-wrapper.sh` e o `make-steam-app.sh` leem esse arquivo:
+
+```bash
+# ~/Games/wine-cx/config
+STEAM_ON_M1_WINE=~/Games/steam-on-m1-wine
+WINEPREFIX=~/Games/meu-prefixo-steam
+```
+
+Ele aceita `STEAM_ON_M1_WINE`, `WINEPREFIX`, `WINE_APP` e `WINEMSYNC`, um `CHAVE=valor` por linha. O arquivo só é lido, nunca executado, e uma variável de ambiente vale mais que ele. O `build.sh` e o `build-gstreamer.sh` não o leem.
 
 | Variável | Padrão | Usada por |
 | --- | --- | --- |
@@ -117,14 +130,14 @@ Os scripts leem variáveis de ambiente. `bash build.sh --help` lista todas.
 | `OUT_APP` | `$WINE_CX_DIR/Wine CX.app` | `build.sh` |
 | `GCENX_APP` | `/Applications/Wine Stable.app` | `build.sh` |
 | `JOBS` | número de núcleos | `build.sh` |
-| `STEAM_ON_M1_WINE` | `~/steam-on-m1-wine` | `steam-cx.sh` |
-| `WINE_APP` | `$WINE_CX_DIR/Wine CX.app` | `steam-cx.sh` |
-| `WINEPREFIX` | `~/.wine-steam` | `steam-cx.sh`, `cx`, `build-gstreamer.sh` |
+| `STEAM_ON_M1_WINE` | `~/steam-on-m1-wine` | `steam-cx.sh`, `cx`, `check-wrapper.sh` |
+| `WINE_APP` | `$WINE_CX_DIR/Wine CX.app` | `steam-cx.sh`, `cx` |
+| `WINEPREFIX` | `~/.wine-steam` | `steam-cx.sh`, `cx`, `check-wrapper.sh`, `make-steam-app.sh`, `build-gstreamer.sh` |
 | `WINEMSYNC` | `1` | `steam-cx.sh` |
 
 ### Problemas comuns
 
-- **Janela da Steam preta depois de uma atualização.** A Steam sobrescreveu o wrapper do `steamwebhelper` do steam-on-m1-wine. Feche a Steam e rode o `steam-cx.sh` de novo: ele reinstala o wrapper toda vez que abre.
+- **Janela da Steam preta depois de uma atualização.** A Steam sobrescreveu o wrapper do `steamwebhelper` do steam-on-m1-wine. Feche a Steam e rode o `steam-cx.sh` de novo: ele reinstala o wrapper toda vez que abre. A Steam também pode se atualizar com ela aberta, então a cada abertura o `check-wrapper.sh` espera o Wine fechar e confere o wrapper de novo (resultado em `~/Games/wine-cx/wrapper-check.log`; `bash check-wrapper.sh` confere na hora).
 - **O `steam-cx.sh` diz que a Steam não foi aberta.** O dxvk ou o dx9 está ligado e o `launch-steam.sh` não pôde ser alterado. Se o `cx` falar em conflitos de merge, rode `./cx update-steam`. Se ele disser que a linha do `WINEDLLOVERRIDES` mudou, o steam-on-m1-wine reescreveu essa linha: desligue o dxvk e o dx9 até este repositório ser atualizado, e abra uma issue.
 - **A Steam pede login de novo.** O prefixo foi aberto com o usuário do Windows `crossover` (o padrão do CrossOver). O `steam-cx.sh` define `CX_REPORT_REAL_USERNAME=1` para evitar isso. Se abrir o Wine CX de outro jeito, defina também.
 - **Fechar tudo do Wine:** `pkill -9 -i -f '\.exe|wineserver|wine64-preloader'`
