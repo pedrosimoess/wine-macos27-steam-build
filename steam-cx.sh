@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # steam-cx.sh — launch Steam through steam-on-m1-wine, using Wine CX.app
-# instead of Wine Stable.app.
+# instead of Wine Stable.app. If Steam is already running, it only brings
+# Wine CX back to the front (launch-steam.sh would kill Steam and any game).
 #
-# Configuration (environment variables):
+# Configuration (environment variables, or $WINE_CX_DIR/config; see cx-config.sh):
 #   STEAM_ON_M1_WINE  your steam-on-m1-wine clone       (default: ~/steam-on-m1-wine)
 #   WINE_CX_DIR       build.sh work folder              (default: ~/Games/wine-cx)
 #   WINE_APP          the app to run                    (default: $WINE_CX_DIR/Wine CX.app)
@@ -13,11 +14,25 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-STEAM_ON_M1_WINE="${STEAM_ON_M1_WINE:-$HOME/steam-on-m1-wine}"
-WINE_CX_DIR="${WINE_CX_DIR:-$HOME/Games/wine-cx}"
-export WINE_APP="${WINE_APP:-$WINE_CX_DIR/Wine CX.app}"
-export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-steam}"
-export WINEMSYNC="${WINEMSYNC:-1}"
+# shellcheck source=cx-config.sh
+source "$HERE/cx-config.sh"
+export WINE_APP WINEPREFIX WINEMSYNC
+
+# Already running: bring Wine CX's windows to the front instead of restarting.
+if pgrep -qf 'Steam\\Steam\.exe'; then
+    WINE_APP_NAME="$(basename "$WINE_APP")" /usr/bin/osascript -l JavaScript -e '
+        ObjC.import("AppKit");
+        const name = $.NSProcessInfo.processInfo.environment.objectForKey("WINE_APP_NAME").js;
+        const apps = $.NSWorkspace.sharedWorkspace.runningApplications;
+        for (let i = 0; i < apps.count; i++) {
+            const a = apps.objectAtIndex(i);
+            const exe = a.executableURL.isNil() ? "" : a.executableURL.path.js;
+            if (exe.includes("/" + name + "/")) { a.unhide; a.activateWithOptions(3); }
+        }' >/dev/null 2>&1 || true
+    echo "Steam is already running: brought it to the front (to restart it: ./cx stop, then launch again)."
+    exit 0
+fi
+
 # CrossOver's Wine reports the Windows user name as "crossover" by default.
 # Keep the real one, so an existing prefix (created by Wine Stable) still finds
 # its user folder, Steam login and settings.
@@ -61,7 +76,27 @@ if [[ -f "$STATE/dxvk" || -f "$STATE/dx9" ]]; then
     fi
 fi
 
+# Chromium leaves lock files in Steam's htmlcache when Steam crashes, and the
+# next launch then opens no window. launch-steam.sh purges them for users/$USER
+# only; a prefix that was ever opened as CrossOver's "crossover" user keeps a
+# second htmlcache, so purge every user's.
+for cache in "$WINEPREFIX"/drive_c/users/*/AppData/Local/Steam/htmlcache; do
+    [[ -d "$cache" ]] || continue
+    find "$cache" -maxdepth 2 \( -name 'Singleton*' -o -name '*.lock' -o -name 'CrashpadMetrics*.pma' \) \
+        -delete 2>/dev/null || true
+done
+
 # launch-steam.sh also re-installs the steamwebhelper wrapper, which Steam
 # updates overwrite (a black Steam window is the symptom).
 cd "$STEAM_ON_M1_WINE"
-exec bash "$launcher" --detach
+rc=0
+bash "$launcher" --detach || rc=$?
+
+# Steam can also update itself while it is open. When Wine exits, check the
+# wrapper again, so the next launch does not open a black window.
+if [[ "${CX_WRAPPER_WATCH:-1}" == 1 ]]; then
+    pkill -f 'check-wrapper.sh --wait' 2>/dev/null || true
+    nohup bash "$HERE/check-wrapper.sh" --wait >/dev/null 2>&1 &
+    disown
+fi
+exit "$rc"
