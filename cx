@@ -9,6 +9,7 @@
 #   ./cx dx9   on|off     DirectX 9 through DXVK too (Wine's own D3D9 works without it)
 #   ./cx retina on|off    high resolution mode (sharp Steam UI on Retina screens), experimental
 #   ./cx avx   on|off     advertise AVX/AVX2 to games (for games that require it)
+#   ./cx update-steam     update steam-on-m1-wine (git pull) and keep the dxvk/dx9 patch
 #
 # Everything that changes the prefix needs Steam closed. Every "off" undoes its "on".
 # Configuration: WINE_CX_DIR, WINEPREFIX, STEAM_ON_M1_WINE (same defaults as steam-cx.sh)
@@ -37,14 +38,37 @@ settle()  { WINEPREFIX="$PREFIX" WINEMSYNC=1 /usr/bin/arch -x86_64 "${WINE%/wine
 
 # steam-on-m1-wine hard-codes dxgi/d3d11 as native in WINEDLLOVERRIDES, which would
 # override the per-program registry settings above. Let steam-cx.sh replace it.
+# A git pull in steam-on-m1-wine drops this patch, so steam-cx.sh re-applies it
+# (./cx ensure-launcher) before every launch while dxvk or dx9 is on.
+LAUNCHER_REL="scripts/launch-steam.sh"
+# A grep pattern for the patched line: the ${...} is literal text, not an expansion.
+# shellcheck disable=SC2016
+patched_line='^export WINEDLLOVERRIDES="\${STEAM_WINEDLLOVERRIDES:-'
 patch_launcher() {
-    local f="$STEAM_ON_M1_WINE/scripts/launch-steam.sh"
+    local f="$STEAM_ON_M1_WINE/$LAUNCHER_REL"
     [[ -f "$f" ]] || die "steam-on-m1-wine not found at $STEAM_ON_M1_WINE (set STEAM_ON_M1_WINE)"
-    grep -q 'STEAM_WINEDLLOVERRIDES' "$f" && return 0
+    grep -q '^<<<<<<<' "$f" && die "$f has git merge conflicts (run: ./cx update-steam)"
+    grep -q "$patched_line" "$f" && return 0
     cp -p "$f" "$f.orig"
     perl -pi -e 's/^export WINEDLLOVERRIDES="(dxgi,d3d11,d3d10core=n,b;[^"]*)"$/export WINEDLLOVERRIDES="\$\{STEAM_WINEDLLOVERRIDES:-$1\}"/' "$f"
-    grep -q 'STEAM_WINEDLLOVERRIDES' "$f" || die "could not patch $f; see README"
+    grep -q "$patched_line" "$f" || die "could not patch $f: its WINEDLLOVERRIDES line changed; see README"
     say "patched $f (original kept as launch-steam.sh.orig)"
+}
+
+# Update steam-on-m1-wine without fighting the patch: put the original
+# launch-steam.sh back, pull, then patch again if dxvk or dx9 is on.
+update_steam() {
+    local repo="$STEAM_ON_M1_WINE" pulled=1
+    need_closed
+    git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 \
+        || die "$repo is not a git clone of steam-on-m1-wine (set STEAM_ON_M1_WINE)"
+    git -C "$repo" checkout HEAD -- "$LAUNCHER_REL" || die "could not restore $LAUNCHER_REL in $repo"
+    rm -f "$repo/$LAUNCHER_REL.orig"
+    say "steam-on-m1-wine: $(git -C "$repo" describe --tags --always)"
+    git -C "$repo" pull --ff-only || pulled=0
+    if is_on dxvk || is_on dx9; then patch_launcher; fi
+    (( pulled )) || die "git pull --ff-only failed in $repo (see above); nothing was updated"
+    say "steam-on-m1-wine updated to $(git -C "$repo" describe --tags --always)."
 }
 
 dlls_on() {  # $1 = state name, rest = DLLs
@@ -128,6 +152,8 @@ case "$cmd" in
         esac
         settle; flag retina "$arg" ;;
     avx)    flag avx "$arg" ;;
-    -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+    update-steam)    update_steam ;;
+    ensure-launcher) patch_launcher ;;  # internal: called by steam-cx.sh before each launch
+    -h|--help|help) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0" ;;
     *) die "unknown command: $cmd (see: ./cx help)" ;;
 esac

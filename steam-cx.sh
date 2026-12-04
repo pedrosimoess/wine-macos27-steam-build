@@ -12,6 +12,7 @@
 #
 set -euo pipefail
 
+HERE="$(cd "$(dirname "$0")" && pwd)"
 STEAM_ON_M1_WINE="${STEAM_ON_M1_WINE:-$HOME/steam-on-m1-wine}"
 WINE_CX_DIR="${WINE_CX_DIR:-$HOME/Games/wine-cx}"
 export WINE_APP="${WINE_APP:-$WINE_CX_DIR/Wine CX.app}"
@@ -31,7 +32,7 @@ if [[ -f "$STATE/avx" || "${CX_AVX:-0}" == 1 ]]; then
 fi
 # dxvk/dx9: drop dxgi/d3d11 from WINEDLLOVERRIDES so the registry applies
 # (DXVK for games, Wine's DirectX for Steam itself). Needs the launch-steam.sh
-# patch that ./cx dxvk on applies.
+# patch, checked below.
 if [[ -f "$STATE/dxvk" || -f "$STATE/dx9" ]]; then
     export STEAM_WINEDLLOVERRIDES="bcrypt=b;ncrypt=b;gameoverlayrenderer,gameoverlayrenderer64=d"
 fi
@@ -46,6 +47,16 @@ launcher="$STEAM_ON_M1_WINE/scripts/launch-steam.sh"
 [[ -f "$launcher" ]] || { echo "steam-on-m1-wine not found at $STEAM_ON_M1_WINE (set STEAM_ON_M1_WINE)" >&2; exit 1; }
 [[ -x "$WINE_APP/Contents/Resources/wine/bin/wine" ]] || { echo "Wine not found at $WINE_APP (run build.sh first)" >&2; exit 1; }
 [[ -d "$WINEPREFIX/drive_c" ]] || { echo "no Wine prefix at $WINEPREFIX (install Steam with steam-on-m1-wine first)" >&2; exit 1; }
+
+# A git pull in steam-on-m1-wine drops the launch-steam.sh patch. Put it back
+# before every launch: without it DXVK loads into Steam itself (black window).
+if [[ -f "$STATE/dxvk" || -f "$STATE/dx9" ]]; then
+    if ! STEAM_ON_M1_WINE="$STEAM_ON_M1_WINE" WINE_CX_DIR="$WINE_CX_DIR" bash "$HERE/cx" ensure-launcher; then
+        echo "steam-cx.sh: Steam was not launched. dxvk/dx9 is on, and without the launch-steam.sh" >&2
+        echo "patch Steam's window would stay black. Run ./cx update-steam, or turn dxvk/dx9 off." >&2
+        exit 1
+    fi
+fi
 
 # launch-steam.sh also re-installs the steamwebhelper wrapper, which Steam
 # updates overwrite (a black Steam window is the symptom).

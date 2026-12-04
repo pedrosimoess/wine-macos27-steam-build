@@ -68,7 +68,7 @@ bash build-graphics.sh
 ./cx dxvk on       # com a Steam fechada
 ```
 
-Depois disso os jogos recebem Direct3D 11 (nível 11_0) em 32 e 64 bits. Os programas da própria Steam continuam com o DirectX do Wine, por meio de exceções por programa, do mesmo jeito que o CrossOver configura: com o DXVK, o web helper da Steam nunca abre a janela. Para isso funcionar, o `./cx dxvk on` altera uma linha do `launch-steam.sh` do steam-on-m1-wine (o original fica salvo como `launch-steam.sh.orig`).
+Depois disso os jogos recebem Direct3D 11 (nível 11_0) em 32 e 64 bits. Os programas da própria Steam continuam com o DirectX do Wine, por meio de exceções por programa, do mesmo jeito que o CrossOver configura: com o DXVK, o web helper da Steam nunca abre a janela. Para isso funcionar, o `./cx dxvk on` altera uma linha do `launch-steam.sh` do steam-on-m1-wine (o original fica salvo como `launch-steam.sh.orig`). O `steam-cx.sh` confere essa alteração antes de cada abertura e a refaz se ela tiver sumido; se não conseguir, ele para em vez de abrir a Steam com a janela preta. Para atualizar o steam-on-m1-wine, veja [abaixo](#atualizar-o-steam-on-m1-wine).
 
 O `./cx dx9 on` passa o Direct3D 9 pelo DXVK também. O Direct3D 9 do próprio Wine já funciona, então esse é opcional.
 
@@ -90,8 +90,19 @@ bash build-gstreamer.sh
 | `./cx dx9 on\|off` | DirectX 9 pelo DXVK |
 | `./cx avx on\|off` | Anuncia AVX/AVX2 aos jogos. O Rosetta executa essas instruções, mas só as anuncia com `ROSETTA_ADVERTISE_AVX=1`; o CrossOver liga isso por jogo |
 | `./cx retina on\|off` | Modo alta resolução (interface nítida na tela Retina). Experimental |
+| `./cx update-steam` | Atualiza o steam-on-m1-wine (veja abaixo) |
 
 Cada `off` desfaz o seu `on`, e toda mudança que mexe no prefixo pede que a Steam esteja fechada.
+
+### Atualizar o steam-on-m1-wine
+
+Com o dxvk ou o dx9 ligado, o `launch-steam.sh` fica alterado, e um `git pull` comum no steam-on-m1-wine falha ou dá conflito. Atualize pelo `cx`, com a Steam fechada:
+
+```bash
+./cx update-steam
+```
+
+Ele devolve o `launch-steam.sh` original, roda `git pull --ff-only` em `$STEAM_ON_M1_WINE` e altera o arquivo de novo se o dxvk ou o dx9 estiver ligado. Se você já atualizou de outro jeito, o `steam-cx.sh` refaz a alteração na próxima vez que abrir a Steam.
 
 ### Configuração
 
@@ -111,6 +122,7 @@ Os scripts leem variáveis de ambiente. `bash build.sh --help` lista todas.
 ### Problemas comuns
 
 - **Janela da Steam preta depois de uma atualização.** A Steam sobrescreveu o wrapper do `steamwebhelper` do steam-on-m1-wine. Feche a Steam e rode o `steam-cx.sh` de novo: ele reinstala o wrapper toda vez que abre.
+- **O `steam-cx.sh` diz que a Steam não foi aberta.** O dxvk ou o dx9 está ligado e o `launch-steam.sh` não pôde ser alterado. Se o `cx` falar em conflitos de merge, rode `./cx update-steam`. Se ele disser que a linha do `WINEDLLOVERRIDES` mudou, o steam-on-m1-wine reescreveu essa linha: desligue o dxvk e o dx9 até este repositório ser atualizado, e abra uma issue.
 - **A Steam pede login de novo.** O prefixo foi aberto com o usuário do Windows `crossover` (o padrão do CrossOver). O `steam-cx.sh` define `CX_REPORT_REAL_USERNAME=1` para evitar isso. Se abrir o Wine CX de outro jeito, defina também.
 - **Fechar tudo do Wine:** `pkill -9 -i -f '\.exe|wineserver|wine64-preloader'`
 
