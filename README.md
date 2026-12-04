@@ -68,7 +68,7 @@ bash build-graphics.sh
 ./cx dxvk on       # with Steam closed
 ```
 
-Games then get Direct3D 11 (feature level 11_0) in 32 and 64 bit. Steam's own processes keep Wine's DirectX through per-program overrides, the same way CrossOver configures them: with DXVK, Steam's web helper never opens its window. For that to work, `./cx dxvk on` patches one line of steam-on-m1-wine's `launch-steam.sh` (the original is kept as `launch-steam.sh.orig`).
+Games then get Direct3D 11 (feature level 11_0) in 32 and 64 bit. Steam's own processes keep Wine's DirectX through per-program overrides, the same way CrossOver configures them: with DXVK, Steam's web helper never opens its window. For that to work, `./cx dxvk on` patches one line of steam-on-m1-wine's `launch-steam.sh` (the original is kept as `launch-steam.sh.orig`). `steam-cx.sh` checks that patch before every launch and puts it back if it is missing; if it can't, it stops instead of opening Steam with a black window. To update steam-on-m1-wine, see [below](#updating-steam-on-m1-wine).
 
 `./cx dx9 on` also routes Direct3D 9 through DXVK. Wine's own Direct3D 9 already works, so this one is optional.
 
@@ -90,8 +90,22 @@ bash build-gstreamer.sh
 | `./cx dx9 on\|off` | DirectX 9 through DXVK |
 | `./cx avx on\|off` | Advertise AVX/AVX2 to games. Rosetta runs these instructions but hides them unless `ROSETTA_ADVERTISE_AVX=1` is set; CrossOver turns this on per game |
 | `./cx retina on\|off` | High resolution mode (sharp UI on Retina screens). Experimental |
+| `./cx cmdctrl on\|off` | Cmd works as Ctrl in Windows programs. Also changes other Cmd shortcuts, see below |
+| `./cx update-steam` | Update steam-on-m1-wine (see below) |
 
 Every `off` undoes its `on`, and every change that touches the prefix asks you to quit Steam first.
+
+**About `cmdctrl`.** Wine sends Cmd to Windows programs as Alt. CrossOver's Wine already turns Cmd+C, Cmd+X, Cmd+V, Cmd+A and Cmd+Z into their Ctrl versions through its Edit menu; `cmdctrl on` does the same for every Cmd shortcut (Cmd+F, Cmd+W...), in every program in the prefix. That also changes shortcuts you may rely on: Cmd+Q reaches the program as Ctrl+Q instead of Alt+Q, and with both Cmd keys as Ctrl no key sends Alt anymore (Alt+Enter for full screen, Alt+F4). Shortcuts in Wine's own Mac menu (Cmd+M, Cmd+H, Option-Cmd-Q to quit) keep working. Set it with `cx`, not with steam-on-m1-wine's `MAC_CMD_AS_CTRL`: `steam-cx.sh` ignores that variable.
+
+### Updating steam-on-m1-wine
+
+While dxvk or dx9 is on, `launch-steam.sh` is patched, so a plain `git pull` in steam-on-m1-wine fails or conflicts. Update it through `cx` instead, with Steam closed:
+
+```bash
+./cx update-steam
+```
+
+It puts the original `launch-steam.sh` back, runs `git pull --ff-only` in `$STEAM_ON_M1_WINE`, and patches the file again if dxvk or dx9 is on. If you already updated it another way, `steam-cx.sh` re-applies the patch on the next launch.
 
 ### Configuration
 
@@ -111,6 +125,7 @@ The scripts read environment variables. `bash build.sh --help` lists them.
 ### Troubleshooting
 
 - **Black Steam window after a Steam update.** Steam overwrote steam-on-m1-wine's `steamwebhelper` wrapper. Quit Steam and run `steam-cx.sh` again: it reinstalls the wrapper on every launch.
+- **`steam-cx.sh` says Steam was not launched.** dxvk or dx9 is on and `launch-steam.sh` could not be patched. If `cx` reports merge conflicts, run `./cx update-steam`. If it says the `WINEDLLOVERRIDES` line changed, steam-on-m1-wine rewrote that line: turn dxvk and dx9 off until this repository is updated, and please open an issue.
 - **Steam asks you to log in again.** The prefix was opened with the Windows user name `crossover` (CrossOver's default). `steam-cx.sh` sets `CX_REPORT_REAL_USERNAME=1` to avoid this. If you launch Wine CX another way, set it too.
 - **Quit everything Wine:** `pkill -9 -i -f '\.exe|wineserver|wine64-preloader'`
 
